@@ -12,7 +12,7 @@ const globalReact = {
     build.onResolve({ filter: /^react\/jsx-runtime$/ }, () => ({ path: "react-jsx-runtime", namespace: "react-global" }));
     build.onLoad({ filter: /.*/, namespace: "react-global" }, (args) => ({
       contents: `module.exports = ${args.path === "react-jsx-runtime"
-        ? `(() => { const R = (typeof window !== "undefined" && window.React) || require("./noop-shim.js"); ` +
+        ? `(() => { const R = (typeof window !== "undefined" && window.React) || { Fragment: Symbol.for("react.fragment") }; ` +
           `function jsx(type, props, key) { const c = []; if (props.children !== undefined) c.push(props.children); ` +
           `return { $$typeof: Symbol.for("react.element"), type, key: key === undefined ? null : "" + key, ref: props.ref || null, props: { ...props, children: c.length <= 1 ? c[0] : c }, _owner: null }; } ` +
           `return { jsx, jsxs: jsx, Fragment: R.Fragment }; })()`
@@ -22,9 +22,12 @@ const globalReact = {
   },
 };
 
-const common = { bundle: true, jsx: "automatic", loader: { ".png": "dataurl" }, logLevel: "warning", target: "es2020", plugins: [globalReact] };
+const common = { bundle: true, jsx: "automatic", loader: { ".png": "dataurl" }, logLevel: "warning", target: "es2020" };
+// ESM build: the real react package stays external (shell/export.mjs and the tests import it under Node).
 await build({ ...common, entryPoints: ["src/index.ts"], format: "esm", outfile: "dist/index.js",
   external: ["react", "react-dom", "react/jsx-runtime"] });
+// The demo bundles its own React.
 await build({ ...common, entryPoints: ["demo/demo.tsx"], format: "iife", outfile: "demo/demo.js" });
-await build({ ...common, entryPoints: ["src/shell-entry.ts"], format: "iife", globalName: "GtnhBlueprint", outfile: "dist/gtnh-blueprint.js" });
+// Shell bundle: React comes from the page's window.React (UMD), so the design and the library share one React.
+await build({ ...common, plugins: [globalReact], entryPoints: ["src/shell-entry.ts"], format: "iife", globalName: "GtnhBlueprint", outfile: "dist/gtnh-blueprint.js" });
 console.log("built dist/index.js, demo/demo.js and dist/gtnh-blueprint.js");
